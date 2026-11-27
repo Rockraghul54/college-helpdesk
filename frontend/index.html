@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="en" data-bs-theme="dark">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>College Helpdesk Knowledge Base</title>
+<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+<link href="css/style.css" rel="stylesheet">
+</head>
+<body>
+<div class="container">
+  <nav class="navbar-glass d-flex justify-content-between align-items-center">
+    <span class="brand">🎓 College Helpdesk</span>
+    <a href="admin-login.html" class="btn btn-outline-light btn-sm">Admin</a>
+  </nav>
+
+  <section class="hero fade-up">
+    <h1>College Helpdesk Knowledge Base</h1>
+    <p>AI-powered academic support system for students and administrators</p>
+    <div class="d-flex gap-3 justify-content-center flex-wrap mt-4">
+      <a href="admin-login.html" class="btn btn-primary btn-lg">Admin Panel</a>
+      <a href="support.html" class="btn btn-danger btn-lg">Student Support</a>
+    </div>
+    <div class="search-wrap">
+      <div class="input-group">
+        <input id="search" class="form-control" placeholder="Search articles..." autocomplete="off">
+        <button id="searchBtn" class="btn btn-primary">Search</button>
+      </div>
+      <div id="suggest" class="suggest-box"></div>
+    </div>
+  </section>
+
+  <h3 class="section-title">📚 Knowledge Articles</h3>
+  <div id="articles" class="row g-4"></div>
+
+  <h3 class="section-title">📄 Uploaded PDFs</h3>
+  <div id="pdfs" class="row g-4 mb-5"></div>
+</div>
+
+<div class="modal fade" id="articleModal" tabindex="-1"><div class="modal-dialog modal-lg modal-dialog-scrollable"><div class="modal-content">
+  <div class="modal-header"><h5 class="modal-title" id="mTitle"></h5><button class="btn-close" data-bs-dismiss="modal"></button></div>
+  <div class="modal-body"><span class="tag" id="mTag"></span> <span class="muted ms-2" id="mDate"></span><p class="mt-3" id="mBody" style="white-space:pre-wrap"></p></div>
+</div></div></div>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+<script src="js/common.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const modal = new bootstrap.Modal($('articleModal'));
+
+async function loadArticles() {
+  const arts = await api('/articles?q=' + encodeURIComponent($('search').value.trim()));
+  $('articles').innerHTML = arts.length ? arts.map(a => `
+    <div class="col-md-6 col-lg-4"><div class="glass hover h-100 d-flex flex-column fade-up">
+      <span class="tag align-self-start">${esc(a.tag)}</span>
+      <h5 class="mt-3">${esc(a.title)}</h5>
+      <p class="muted">${esc(a.content.slice(0, 110))}${a.content.length > 110 ? '…' : ''}</p>
+      <div class="mt-auto d-flex justify-content-between align-items-center">
+        <span class="muted">${fmtDate(a.created_at)}</span>
+        <button class="btn btn-primary btn-sm" data-id="${a.id}">Read More</button>
+      </div></div></div>`).join('') : '<p class="muted">No articles found.</p>';
+  $('articles').querySelectorAll('button[data-id]').forEach(b => b.onclick = () => {
+    const a = arts.find(x => x.id == b.dataset.id);
+    $('mTitle').textContent = a.title; $('mTag').textContent = a.tag;
+    $('mDate').textContent = fmtDate(a.created_at); $('mBody').textContent = a.content; modal.show();
+  });
+}
+async function loadPdfs() {
+  const pdfs = await api('/pdfs');
+  $('pdfs').innerHTML = pdfs.length ? pdfs.map(p => `
+    <div class="col-md-6 col-lg-4"><div class="glass hover d-flex justify-content-between align-items-center gap-3 fade-up">
+      <div><div style="font-size:1.8rem">📕</div><strong>${esc(p.filename)}</strong><div class="muted">${fmtDate(p.upload_date)}</div></div>
+      <a class="btn btn-primary btn-sm" href="/api/pdfs/${p.id}/download">Download</a>
+    </div></div>`).join('') : '<p class="muted">No documents uploaded yet.</p>';
+}
+// auto-complete
+let timer;
+$('search').addEventListener('input', () => {
+  clearTimeout(timer);
+  timer = setTimeout(async () => {
+    const q = $('search').value.trim();
+    const box = $('suggest');
+    if (q.length < 2) { box.style.display = 'none'; return; }
+    const items = await api('/suggest?q=' + encodeURIComponent(q));
+    box.innerHTML = items.map(i => `<div>${esc(i)}</div>`).join('');
+    box.style.display = items.length ? 'block' : 'none';
+    box.querySelectorAll('div').forEach(d => d.onclick = () => { $('search').value = d.textContent; box.style.display = 'none'; loadArticles(); });
+  }, 250);
+});
+$('search').addEventListener('keydown', e => { if (e.key === 'Enter') { $('suggest').style.display = 'none'; loadArticles(); } });
+$('searchBtn').onclick = () => { $('suggest').style.display = 'none'; loadArticles(); };
+document.addEventListener('click', e => { if (!e.target.closest('.search-wrap')) $('suggest').style.display = 'none'; });
+loadArticles(); loadPdfs();
+</script>
+</body></html>
